@@ -1,0 +1,3 @@
+{
+  "install": "uv sync --frozen && npm ci --no-audit --no-fund"
+}
