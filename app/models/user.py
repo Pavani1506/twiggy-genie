@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -73,6 +84,15 @@ class DeliveryAddress(TimestampMixin, Base):
     """Saved delivery address belonging to a user."""
 
     __tablename__ = "delivery_addresses"
+    __table_args__ = (
+        Index(
+            "uq_delivery_addresses_default_per_user",
+            "user_id",
+            unique=True,
+            sqlite_where=text("is_default = 1"),
+            postgresql_where=text("is_default = true"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
     user_id: Mapped[str] = mapped_column(

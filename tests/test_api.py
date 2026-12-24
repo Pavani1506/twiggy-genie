@@ -130,3 +130,21 @@ def test_get_restaurant_menu_and_filters(client: TestClient) -> None:
 
     missing = client.get("/api/restaurants/R999/menu")
     assert missing.status_code == 404
+
+
+def test_menu_allergen_comma_separated_and_case_insensitive(client: TestClient) -> None:
+    resp = client.get(
+        "/api/restaurants/R001/menu",
+        params={"exclude_allergen": "Gluten, PEANUT"},
+    )
+    assert resp.status_code == 200
+    for dish in resp.json()["items"]:
+        lowered = {a.lower() for a in dish["allergens"]}
+        assert "gluten" not in lowered
+        assert "peanut" not in lowered
+
+
+def test_restaurant_search_escapes_sql_like_wildcards(client: TestClient) -> None:
+    assert client.get("/api/restaurants", params={"q": "%"}).json()["total"] == 0
+    assert client.get("/api/restaurants", params={"q": "_"}).json()["total"] == 0
+    assert client.get("/api/restaurants", params={"q": "\\"}).json()["total"] == 0

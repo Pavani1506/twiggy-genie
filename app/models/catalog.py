@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 ALLOWED_VEG_TYPES = ("veg", "egg", "nonveg")
+KNOWN_ALLERGENS = ("dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut")
 
 
 class Restaurant(Base):

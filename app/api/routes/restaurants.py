@@ -44,12 +44,19 @@ def list_restaurants(
     if price_band is not None:
         stmt = stmt.where(Restaurant.price_band == price_band)
     if q and q.strip():
-        pattern = f"%{q.strip().lower()}%"
+        escaped = (
+            q.strip()
+            .lower()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        pattern = f"%{escaped}%"
         # Search only structured name/cuisine fields, not untrusted description text.
         stmt = stmt.where(
             or_(
-                func.lower(Restaurant.name).like(pattern),
-                func.lower(Restaurant.cuisine).like(pattern),
+                func.lower(Restaurant.name).like(pattern, escape="\\"),
+                func.lower(Restaurant.cuisine).like(pattern, escape="\\"),
             )
         )
 
@@ -92,7 +99,7 @@ def get_restaurant_menu(
     max_price: int | None = Query(default=None, ge=0, description="Maximum dish price in rupees."),
     exclude_allergen: list[str] | None = Query(
         default=None,
-        description="Allergen(s) to exclude (repeatable query parameter).",
+        description="Allergen(s) to exclude (repeatable or comma-separated).",
     ),
     db: Session = Depends(get_db),
 ) -> MenuOut:
@@ -117,7 +124,12 @@ def get_restaurant_menu(
     rows = db.scalars(stmt.order_by(Dish.id)).all()
 
     if exclude_allergen:
-        blocked = {a.strip().lower() for a in exclude_allergen if a.strip()}
+        blocked = {
+            part.strip().lower()
+            for raw in exclude_allergen
+            for part in raw.split(",")
+            if part.strip()
+        }
         if blocked:
             rows = [
                 dish

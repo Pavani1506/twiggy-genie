@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import zipfile
@@ -83,7 +84,11 @@ class SeedReport:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def _is_strict_int(value: Any) -> bool:
@@ -265,9 +270,13 @@ def validate_dataset(
 
         allergens = row["allergens"]
         if not isinstance(allergens, list) or not all(
-            isinstance(a, str) and a.strip() for a in allergens
+            isinstance(a, str) and a.strip() and a == a.strip() for a in allergens
         ):
-            raise DatasetValidationError(f"{label}: 'allergens' must be a list of non-empty strings")
+            raise DatasetValidationError(
+                f"{label}: 'allergens' must be a list of trimmed non-empty strings"
+            )
+        if len({a.lower() for a in allergens}) != len(allergens):
+            raise DatasetValidationError(f"{label}: 'allergens' contains duplicate entries")
 
         price = row["price"]
         if not _is_strict_int(price) or price < 0:
@@ -373,52 +382,56 @@ def seed_database(
         expected_dishes=expected_dishes,
     )
 
-    existing_restaurants = {
-        r.id: r for r in session.scalars(select(Restaurant)).all()
-    }
-    restaurants_inserted = 0
-    restaurants_updated = 0
-    for data in restaurants:
-        existing = existing_restaurants.get(data["id"])
-        if existing is None:
-            session.add(Restaurant(**data))
-            restaurants_inserted += 1
-        else:
-            changed = False
-            for field, value in data.items():
-                if getattr(existing, field) != value:
-                    setattr(existing, field, value)
-                    changed = True
-            if changed:
-                restaurants_updated += 1
+    try:
+        existing_restaurants = {
+            r.id: r for r in session.scalars(select(Restaurant)).all()
+        }
+        restaurants_inserted = 0
+        restaurants_updated = 0
+        for data in restaurants:
+            existing = existing_restaurants.get(data["id"])
+            if existing is None:
+                session.add(Restaurant(**data))
+                restaurants_inserted += 1
+            else:
+                changed = False
+                for field, value in data.items():
+                    if getattr(existing, field) != value:
+                        setattr(existing, field, value)
+                        changed = True
+                if changed:
+                    restaurants_updated += 1
 
-    # Flush restaurants first so FK constraints are satisfied on PostgreSQL and SQLite.
-    session.flush()
+        # Flush restaurants first so FK constraints are satisfied on PostgreSQL and SQLite.
+        session.flush()
 
-    existing_dishes = {d.id: d for d in session.scalars(select(Dish)).all()}
-    dishes_inserted = 0
-    dishes_updated = 0
-    for data in dishes:
-        existing = existing_dishes.get(data["id"])
-        if existing is None:
-            session.add(Dish(**data))
-            dishes_inserted += 1
-        else:
-            changed = False
-            for field, value in data.items():
-                if getattr(existing, field) != value:
-                    setattr(existing, field, value)
-                    changed = True
-            if changed:
-                dishes_updated += 1
+        existing_dishes = {d.id: d for d in session.scalars(select(Dish)).all()}
+        dishes_inserted = 0
+        dishes_updated = 0
+        for data in dishes:
+            existing = existing_dishes.get(data["id"])
+            if existing is None:
+                session.add(Dish(**data))
+                dishes_inserted += 1
+            else:
+                changed = False
+                for field, value in data.items():
+                    if getattr(existing, field) != value:
+                        setattr(existing, field, value)
+                        changed = True
+                if changed:
+                    dishes_updated += 1
 
-    session.flush()
-    stats = verify_imported_data(
-        session,
-        expected_restaurants=expected_restaurants,
-        expected_dishes=expected_dishes,
-    )
-    session.commit()
+        session.flush()
+        stats = verify_imported_data(
+            session,
+            expected_restaurants=expected_restaurants,
+            expected_dishes=expected_dishes,
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
     return SeedReport(
         restaurants_inserted=restaurants_inserted,

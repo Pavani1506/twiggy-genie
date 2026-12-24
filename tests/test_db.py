@@ -7,7 +7,7 @@ from sqlalchemy import Engine, inspect
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateTable
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.config import normalize_database_url
 from app.db.base import Base
@@ -40,6 +40,11 @@ def test_all_models_compile_for_postgresql() -> None:
     for table in Base.metadata.sorted_tables:
         ddl = str(CreateTable(table).compile(dialect=pg_dialect))
         assert f"CREATE TABLE {table.name}" in ddl
+        for index in table.indexes:
+            idx_ddl = str(CreateIndex(index).compile(dialect=pg_dialect))
+            assert "CREATE" in idx_ddl and "INDEX" in idx_ddl
+            if index.name == "uq_delivery_addresses_default_per_user":
+                assert "WHERE is_default = true" in idx_ddl
 
 
 def test_user_profile_address_relationships_and_cascade(db_session: Session) -> None:
@@ -141,3 +146,45 @@ def test_restaurant_dish_cascade_delete(db_session: Session) -> None:
     db_session.delete(restaurant)
     db_session.commit()
     assert db_session.query(Dish).count() == 0
+
+
+def test_single_default_address_per_user_and_user_isolation(db_session: Session) -> None:
+    user_a = User(email="usera@example.com")
+    user_b = User(email="userb@example.com")
+    db_session.add_all([user_a, user_b])
+    db_session.flush()
+
+    db_session.add(
+        DeliveryAddress(
+            user_id=user_a.id,
+            label="Home",
+            address_line="1 Main St",
+            city="Bengaluru",
+            is_default=True,
+        )
+    )
+    # A different user may independently have a default address.
+    db_session.add(
+        DeliveryAddress(
+            user_id=user_b.id,
+            label="Home",
+            address_line="2 Park Rd",
+            city="Mumbai",
+            is_default=True,
+        )
+    )
+    db_session.flush()
+
+    # The same user cannot have two default addresses simultaneously.
+    db_session.add(
+        DeliveryAddress(
+            user_id=user_a.id,
+            label="Work",
+            address_line="9 Office Ave",
+            city="Bengaluru",
+            is_default=True,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()

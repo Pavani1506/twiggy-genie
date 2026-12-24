@@ -183,3 +183,27 @@ def test_verify_imported_data_flags_wrong_count(db_session: Session) -> None:
 def test_seed_missing_directory_raises(db_session: Session, tmp_path: Path) -> None:
     with pytest.raises(DatasetValidationError, match="Dataset directory not found"):
         seed_database(db_session, data_dir=tmp_path / "nonexistent")
+
+
+def test_validate_rejects_nan_coords_and_duplicate_allergens() -> None:
+    with pytest.raises(DatasetValidationError, match="invalid lat"):
+        validate_dataset(
+            [_sample_restaurant(lat=float("nan"))],
+            [_sample_dish()],
+            expected_restaurants=1,
+            expected_dishes=1,
+        )
+    with pytest.raises(DatasetValidationError, match="duplicate entries"):
+        validate_dataset(
+            [_sample_restaurant()],
+            [_sample_dish(allergens=["dairy", "Dairy"])],
+            expected_restaurants=1,
+            expected_dishes=1,
+        )
+    with pytest.raises(DatasetValidationError, match="trimmed non-empty strings"):
+        validate_dataset(
+            [_sample_restaurant()],
+            [_sample_dish(allergens=[" dairy "])],
+            expected_restaurants=1,
+            expected_dishes=1,
+        )
