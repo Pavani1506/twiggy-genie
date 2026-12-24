@@ -228,3 +228,11 @@ node_modules/
 # Competition dataset (imported locally / at deploy time, not committed)
 data/
 *.zip
+
+# Local databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
