@@ -1,0 +1,22 @@
+[project]
+name = "twiggy-genie"
+version = "0.1.0"
+description = "AI-powered food ordering platform using MCP"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "mcp",
+    "httpx",
+    "sqlalchemy",
+    "psycopg[binary]",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.uv]
+package = false
